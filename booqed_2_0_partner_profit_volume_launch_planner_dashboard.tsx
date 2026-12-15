@@ -189,6 +189,15 @@ const SERVICE_PILLARS = [
   },
 ];
 
+const COST_LINE_ITEMS = [
+  { key: "razorpayAndPayouts", label: "Razorpay Gateway & Payouts" },
+  { key: "infraStoreSmsKyc", label: "Supabase, Vercel, Stores, MSG91 & PAN" },
+  { key: "pvtLtdCompliance", label: "Pvt Ltd / GST / Sec 194-O Compliance" },
+  { key: "paidAdsCost", label: "Paid Ads (In-House Creatives)" },
+  { key: "fixedOfficeAndStaffCost", label: "Office Rent + Expenses" },
+  { key: "founderSalariesTotal", label: "Founder Survival Salaries (2 Partners)" },
+];
+
 export default function App() {
   // Simulator controls (all illustrative assumptions, clearly labeled)
   const [y1DailyBookings, setY1DailyBookings] = useState(49);
@@ -202,6 +211,7 @@ export default function App() {
   const [y1FounderSalaryEach, setY1FounderSalaryEach] = useState(25000); // Dev & Marketer each
   const [enableY2Renewals, setEnableY2Renewals] = useState(true);
   const [y2RenewalUpsideLakhs, setY2RenewalUpsideLakhs] = useState(2.4); // Illustrative eligible partner renewals in Y2
+  const [costOverrides, setCostOverrides] = useState({});
 
   // Interactive UI state
   const [activeTab, setActiveTab] = useState("simulator"); // "simulator" | "projections" | "geography" | "roadmap"
@@ -226,6 +236,7 @@ export default function App() {
     setY1FounderSalaryEach(25000);
     setEnableY2Renewals(true);
     setY2RenewalUpsideLakhs(2.4);
+    setCostOverrides({});
   };
 
   // Toggle milestone completion safely
@@ -274,35 +285,63 @@ export default function App() {
           : y2RenewalUpsideLakhs * 100000 * 2.5;
 
       const totalRevenue = commissionRevenue + renewalRevenue;
+      const applyCostOverride = (key, calculatedCost) => {
+        const override = costOverrides[`${idx}-${key}`];
+        if (override === undefined) return calculatedCost;
+        const lakhs = Number(override);
+        return Number.isFinite(lakhs) ? Math.max(0, lakhs) * 100000 : 0;
+      };
 
       // Stack & Gateway estimates scaled with booking/GMV volume:
       // Razorpay gateway (~2.36% incl. GST illustrative) + RazorpayX payouts + Supabase/Vercel/Stores + MSG91 OTP/WhatsApp + NSDL PAN + Pvt Ltd compliance
-      const razorpayAndPayouts =
+      const calculatedRazorpayAndPayouts =
         gmv * 0.0236 + Math.max(25000, (annualBookings / 18000) * 35000);
-      const infraStoreSmsKyc =
+      const razorpayAndPayouts = applyCostOverride(
+        "razorpayAndPayouts",
+        calculatedRazorpayAndPayouts
+      );
+      const calculatedInfraStoreSmsKyc =
         57000 * (idx === 0 ? 1 : idx === 1 ? 1.45 : 3.2) +
         29000 * (idx === 0 ? 1 : idx === 1 ? 1.86 : 4.24);
-      const pvtLtdCompliance =
+      const infraStoreSmsKyc = applyCostOverride(
+        "infraStoreSmsKyc",
+        calculatedInfraStoreSmsKyc
+      );
+      const calculatedPvtLtdCompliance =
         idx === 0 ? 60000 : idx === 1 ? 90000 : 120000;
+      const pvtLtdCompliance = applyCostOverride(
+        "pvtLtdCompliance",
+        calculatedPvtLtdCompliance
+      );
 
       const techAndComplianceCost =
         razorpayAndPayouts + infraStoreSmsKyc + pvtLtdCompliance;
 
       // Paid ads only (creatives generated in-house)
-      const paidAdsCost = y1MonthlyAds * 12 * adMultipliers[idx];
+      const calculatedPaidAdsCost = y1MonthlyAds * 12 * adMultipliers[idx];
+      const paidAdsCost = applyCostOverride("paidAdsCost", calculatedPaidAdsCost);
 
       // Office rent and expenses (each default to ₹15k/mo)
       const baseFixedMonthly = officeMonthly + officeExpensesMonthly;
-      const fixedOfficeAndStaffCost =
+      const calculatedFixedOfficeAndStaffCost =
         idx === 0 && !includeFixedOpsY1
           ? 0
           : baseFixedMonthly * 12 * fixedOpsMultipliers[idx];
+      const fixedOfficeAndStaffCost = applyCostOverride(
+        "fixedOfficeAndStaffCost",
+        calculatedFixedOfficeAndStaffCost
+      );
 
       // Founder survival salaries (Developer + Marketer = 2 partners)
-      const monthlySalaryPerFounder = Math.round(
+      const calculatedMonthlySalaryPerFounder = Math.round(
         y1FounderSalaryEach * salaryMultipliers[idx]
       );
-      const founderSalariesTotal = monthlySalaryPerFounder * 2 * 12;
+      const calculatedFounderSalariesTotal = calculatedMonthlySalaryPerFounder * 2 * 12;
+      const founderSalariesTotal = applyCostOverride(
+        "founderSalariesTotal",
+        calculatedFounderSalariesTotal
+      );
+      const monthlySalaryPerFounder = Math.round(founderSalariesTotal / 24);
 
       const totalExpenses =
         techAndComplianceCost +
@@ -312,7 +351,7 @@ export default function App() {
 
       const preTaxNetProfit = totalRevenue - totalExpenses;
       const profitSharePerPartner = preTaxNetProfit / 2;
-      const annualSalaryPerPartner = monthlySalaryPerFounder * 12;
+      const annualSalaryPerPartner = founderSalariesTotal / 2;
       const totalValuePerPartner = annualSalaryPerPartner + profitSharePerPartner;
 
       return {
@@ -350,6 +389,7 @@ export default function App() {
     y1FounderSalaryEach,
     enableY2Renewals,
     y2RenewalUpsideLakhs,
+    costOverrides,
   ]);
 
   const y1 = projections[0];
@@ -358,8 +398,7 @@ export default function App() {
 
   // Break-even daily bookings in Year 1 (given current cost & pricing sliders)
   const grossCommissionPerBooking = avgBookingValue * (commissionPct / 100);
-  const variableCostPerBooking =
-    avgBookingValue * 0.0236 + 35000 / 18000 + 29000 / 18000;
+  const variableCostPerBooking = y1.razorpayAndPayouts / y1.annualBookings;
   const contributionMarginPerBooking = Math.max(
     1,
     grossCommissionPerBooking - variableCostPerBooking
@@ -368,8 +407,8 @@ export default function App() {
     y1.fixedOfficeAndStaffCost +
     y1.paidAdsCost +
     y1.founderSalariesTotal +
-    57000 +
-    60000;
+    y1.infraStoreSmsKyc +
+    y1.pvtLtdCompliance;
   const breakEvenAnnualBookings = Math.ceil(
     y1FixedAnnualCosts / contributionMarginPerBooking
   );
@@ -385,6 +424,41 @@ export default function App() {
 
   const selectedZone =
     ZONE_PROFILES.find((z) => z.id === selectedZoneId) || ZONE_PROFILES[0];
+  const renderCostInput = (projection, item) => {
+    const overrideKey = `${projection.idx}-${item.key}`;
+    const override = costOverrides[overrideKey];
+    const value = override === undefined
+      ? (projection[item.key] / 100000).toFixed(2)
+      : override;
+
+    return (
+      <div className="inline-flex items-center gap-1">
+        <span className="text-xs text-[#64748B]" aria-hidden="true">₹</span>
+        <input
+          type="number"
+          min={0}
+          step={0.01}
+          value={value}
+          onChange={(e) =>
+            setCostOverrides((previous) => ({
+              ...previous,
+              [overrideKey]: e.target.value,
+            }))
+          }
+          onBlur={(e) => {
+            const amount = Math.max(0, Number(e.target.value) || 0);
+            setCostOverrides((previous) => ({
+              ...previous,
+              [overrideKey]: amount.toFixed(2),
+            }));
+          }}
+          aria-label={`${item.label}, ${projection.year}, amount in lakhs`}
+          className="w-20 rounded-md border border-[#CBD5E1] bg-white px-2 py-1 text-right text-xs font-semibold tabular-nums text-[#0F172A] outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+        />
+        <span className="text-xs text-[#64748B]">L</span>
+      </div>
+    );
+  };
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] font-sans">
@@ -793,7 +867,7 @@ export default function App() {
                       Include Office Costs in Full Year 1
                     </span>
                     <span className="text-[#64748B]">
-                      Uncheck to exclude these fixed costs from Year 1.
+                      Uncheck to zero the default; an edited Year 1 office value still applies.
                     </span>
                   </div>
                 </label>
@@ -848,7 +922,7 @@ export default function App() {
                     Year 1 Cost &amp; Profit Snapshot
                   </h3>
                   <p className="text-xs text-[#64748B]">
-                    Supabase, Vercel, App Stores, MSG91, Razorpay, NSDL PAN &amp; Pvt Ltd compliance
+                    Edit annual expense assumptions below; values are in lakhs.
                   </p>
                 </div>
 
@@ -859,42 +933,18 @@ export default function App() {
                       {formatLakhs(y1.commissionRevenue)}
                     </span>
                   </div>
-                  <div className="flex justify-between py-1.5 border-b border-[#F1F5F9]">
-                    <span className="text-[#475569]">Razorpay Gateway &amp; Payouts</span>
-                    <span className="font-semibold text-[#0F172A]">
-                      -{formatLakhs(y1.razorpayAndPayouts)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between py-1.5 border-b border-[#F1F5F9]">
-                    <span className="text-[#475569]">Supabase, Vercel, Stores, MSG91 &amp; PAN</span>
-                    <span className="font-semibold text-[#0F172A]">
-                      -{formatLakhs(y1.infraStoreSmsKyc)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between py-1.5 border-b border-[#F1F5F9]">
-                    <span className="text-[#475569]">Pvt Ltd / GST / 1% Sec 194-O Compliance</span>
-                    <span className="font-semibold text-[#0F172A]">
-                      -{formatLakhs(y1.pvtLtdCompliance)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between py-1.5 border-b border-[#F1F5F9]">
-                    <span className="text-[#475569]">Paid Ads Only (In-House Creatives)</span>
-                    <span className="font-semibold text-[#0F172A]">
-                      -{formatLakhs(y1.paidAdsCost)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between py-1.5 border-b border-[#F1F5F9]">
-                    <span className="text-[#475569]">Office Rent + Expenses</span>
-                    <span className="font-semibold text-[#0F172A]">
-                      -{formatLakhs(y1.fixedOfficeAndStaffCost)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between py-1.5 border-b border-[#F1F5F9]">
-                    <span className="text-[#475569]">Founder Survival Salaries (2 Partners)</span>
-                    <span className="font-semibold text-[#0F172A]">
-                      -{formatLakhs(y1.founderSalariesTotal)}
-                    </span>
-                  </div>
+                  {COST_LINE_ITEMS.map((item) => (
+                    <div
+                      key={item.key}
+                      className="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-[#F1F5F9]"
+                    >
+                      <span className="text-[#475569]">{item.label}</span>
+                      <span className="inline-flex items-center gap-1 font-semibold text-[#0F172A]">
+                        <span aria-hidden="true">−</span>
+                        {renderCostInput(y1, item)}
+                      </span>
+                    </div>
+                  ))}
                   <div className="flex justify-between pt-2 text-base font-bold">
                     <span className="text-[#0F172A]">Pre-Tax Net Profit (Year 1)</span>
                     <span
@@ -969,7 +1019,6 @@ export default function App() {
                         }`}
                       >
                         {formatLakhs(p.preTaxNetProfit)}
-                        {p.idx > 0 && enableY2Renewals ? " + ren." : ""}
                       </span>
                     </div>
                     <div>
@@ -998,7 +1047,7 @@ export default function App() {
                     3-Year Annual Projection Breakdown (Illustrative, ₹ in Lakhs)
                   </h3>
                   <p className="text-xs text-[#64748B]">
-                    Pre-tax net profit is after founder salaries and all operating/compliance/ad costs
+                    Edit annual expense assumptions by year; values are in lakhs.
                   </p>
                 </div>
                 <span className="text-xs font-medium text-[#64748B]">
@@ -1055,38 +1104,16 @@ export default function App() {
                         {enableY2Renewals ? `+${formatLakhs(y3.renewalRevenue)} (est.)` : "₹0.00 L"}
                       </td>
                     </tr>
-                    <tr>
-                      <td className="py-3 px-4 text-[#475569]">
-                        Razorpay Gateway &amp; Payouts + Infra/MSG91/PAN + Pvt Ltd
-                      </td>
-                      <td className="py-3 px-4 text-right">{formatLakhs(y1.techAndComplianceCost)}</td>
-                      <td className="py-3 px-4 text-right">{formatLakhs(y2.techAndComplianceCost)}</td>
-                      <td className="py-3 px-4 text-right">{formatLakhs(y3.techAndComplianceCost)}</td>
-                    </tr>
-                    <tr>
-                      <td className="py-3 px-4 text-[#475569]">
-                        Paid Ads Only (Creatives In-House)
-                      </td>
-                      <td className="py-3 px-4 text-right">{formatLakhs(y1.paidAdsCost)}</td>
-                      <td className="py-3 px-4 text-right">{formatLakhs(y2.paidAdsCost)}</td>
-                      <td className="py-3 px-4 text-right">{formatLakhs(y3.paidAdsCost)}</td>
-                    </tr>
-                    <tr>
-                      <td className="py-3 px-4 text-[#475569]">
-                        Office Rent + Expenses
-                      </td>
-                      <td className="py-3 px-4 text-right">{formatLakhs(y1.fixedOfficeAndStaffCost)}</td>
-                      <td className="py-3 px-4 text-right">{formatLakhs(y2.fixedOfficeAndStaffCost)}</td>
-                      <td className="py-3 px-4 text-right">{formatLakhs(y3.fixedOfficeAndStaffCost)}</td>
-                    </tr>
-                    <tr>
-                      <td className="py-3 px-4 text-[#475569]">
-                        Founder Survival Salaries (Dev + Marketer)
-                      </td>
-                      <td className="py-3 px-4 text-right">{formatLakhs(y1.founderSalariesTotal)}</td>
-                      <td className="py-3 px-4 text-right">{formatLakhs(y2.founderSalariesTotal)}</td>
-                      <td className="py-3 px-4 text-right">{formatLakhs(y3.founderSalariesTotal)}</td>
-                    </tr>
+                    {COST_LINE_ITEMS.map((item) => (
+                      <tr key={item.key}>
+                        <td className="py-3 px-4 text-[#475569]">{item.label}</td>
+                        {projections.map((projection) => (
+                          <td key={projection.year} className="py-3 px-4 text-right">
+                            {renderCostInput(projection, item)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
                     <tr className="bg-[#F8FAFC] font-bold">
                       <td className="py-3.5 px-4 text-[#0F172A]">
                         Pre-Tax Net Profit (After Salaries &amp; All Costs)
@@ -1099,10 +1126,10 @@ export default function App() {
                         {formatLakhs(y1.preTaxNetProfit)}
                       </td>
                       <td className="py-3.5 px-4 text-right text-[#059669]">
-                        {formatLakhs(y2.preTaxNetProfit + y2.renewalRevenue)}
+                        {formatLakhs(y2.preTaxNetProfit)}
                       </td>
                       <td className="py-3.5 px-4 text-right text-[#059669]">
-                        {formatLakhs(y3.preTaxNetProfit + y3.renewalRevenue)}
+                        {formatLakhs(y3.preTaxNetProfit)}
                       </td>
                     </tr>
                     <tr className="bg-blue-50/40 font-semibold text-[#1D4ED8]">
@@ -1113,10 +1140,10 @@ export default function App() {
                         {formatLakhs(y1.profitSharePerPartner)}
                       </td>
                       <td className="py-3 px-4 text-right">
-                        {formatLakhs((y2.preTaxNetProfit + y2.renewalRevenue) / 2)}
+                        {formatLakhs(y2.profitSharePerPartner)}
                       </td>
                       <td className="py-3 px-4 text-right">
-                        {formatLakhs((y3.preTaxNetProfit + y3.renewalRevenue) / 2)}
+                        {formatLakhs(y3.profitSharePerPartner)}
                       </td>
                     </tr>
                   </tbody>
