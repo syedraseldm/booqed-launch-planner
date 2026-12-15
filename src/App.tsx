@@ -595,7 +595,7 @@ export default function App() {
                   type="range"
                   min={15}
                   max={2000}
-                  step={10}
+                  step={1}
                   value={y1DailyBookings}
                   onChange={(e) => setY1DailyBookings(Number(e.target.value))}
                   className="w-full accent-[#2563EB] cursor-pointer"
