@@ -102,7 +102,7 @@ const INITIAL_ROADMAP = [
     track: "Ops & Compliance",
     title: "Pace Permanent Hire & Protect Cash Flow Against Volume",
     detail:
-      "Keep fixed office + ₹15k/mo permanent employee costs aligned with daily booking velocity and keep Year-1 partner membership at ₹0.",
+      "Keep fixed office and recurring office expenses aligned with daily booking velocity and keep Year-1 partner membership at ₹0.",
     done: false,
   },
   {
@@ -196,7 +196,7 @@ export default function App() {
   const [commissionPct] = useState(15); // Fixed 15% from Day 1 per user specification
   const [y1MonthlyAds, setY1MonthlyAds] = useState(30000); // Paid ads only (creatives in-house)
   const [officeMonthly, setOfficeMonthly] = useState(15000);
-  const [employeeMonthly, setEmployeeMonthly] = useState(15000);
+  const [officeExpensesMonthly, setOfficeExpensesMonthly] = useState(15000);
   const [includeFixedOpsY1, setIncludeFixedOpsY1] = useState(true);
   const [y1FounderSalaryEach, setY1FounderSalaryEach] = useState(25000); // Dev & Marketer each
   const [enableY2Renewals, setEnableY2Renewals] = useState(true);
@@ -214,7 +214,7 @@ export default function App() {
     setAvgBookingValue(750);
     setY1MonthlyAds(30000);
     setOfficeMonthly(15000);
-    setEmployeeMonthly(15000);
+    setOfficeExpensesMonthly(15000);
     setIncludeFixedOpsY1(true);
     setY1FounderSalaryEach(25000);
     setEnableY2Renewals(true);
@@ -284,8 +284,8 @@ export default function App() {
       // Paid ads only (creatives generated in-house)
       const paidAdsCost = y1MonthlyAds * 12 * adMultipliers[idx];
 
-      // Office (default ₹15k/mo) + 1 Permanent Employee (default ₹15k/mo)
-      const baseFixedMonthly = officeMonthly + employeeMonthly;
+      // Office rent and expenses (each default to ₹15k/mo)
+      const baseFixedMonthly = officeMonthly + officeExpensesMonthly;
       const fixedOfficeAndStaffCost =
         idx === 0 && !includeFixedOpsY1
           ? 0
@@ -338,7 +338,7 @@ export default function App() {
     commissionPct,
     y1MonthlyAds,
     officeMonthly,
-    employeeMonthly,
+    officeExpensesMonthly,
     includeFixedOpsY1,
     y1FounderSalaryEach,
     enableY2Renewals,
@@ -572,7 +572,7 @@ export default function App() {
                     Interactive Profit &amp; Cost Simulator
                   </h2>
                   <p className="text-xs text-[#64748B]">
-                    Adjust Year-1 daily bookings, average ticket, paid ads, office/staff, and survival salary
+                    Adjust Year-1 daily bookings, average ticket, paid ads, office costs, and survival salary
                   </p>
                 </div>
                 <span className="text-xs font-medium px-2.5 py-1 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-[#475569]">
@@ -682,39 +682,74 @@ export default function App() {
                 />
               </div>
 
-              {/* Office & Permanent Employee Row */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#F1F5F9]">
-                <div>
-                  <label htmlFor="office-input" className="block text-xs font-semibold text-[#0F172A] mb-1">
-                    Office Rent (₹/month)
-                  </label>
-                  <input
-                    id="office-input"
-                    type="number"
-                    min={0}
-                    step={1000}
-                    value={officeMonthly}
-                    onChange={(e) => setOfficeMonthly(Math.max(0, Number(e.target.value) || 0))}
-                    className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm font-semibold tabular-nums focus:outline-none focus:border-[#2563EB]"
-                  />
+              <section className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#2563EB]">
+                      <Building2 className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <h3 className="text-sm font-bold text-[#0F172A]">Monthly Office Costs</h3>
+                      <p className="mt-0.5 text-xs text-[#64748B]">
+                        Estimate rent and other recurring office expenses.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-blue-100 bg-white px-3 py-2 text-right">
+                    <span className="block text-[10px] font-semibold uppercase tracking-wide text-[#64748B]">
+                      Combined per month
+                    </span>
+                    <span className="text-sm font-bold tabular-nums text-[#2563EB]">
+                      {formatINR(officeMonthly + officeExpensesMonthly)}
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <label htmlFor="emp-input" className="block text-xs font-semibold text-[#0F172A] mb-1">
-                    Office Expenses (₹/month)
-                  </label>
-                  <input
-                    id="emp-input"
-                    type="number"
-                    min={0}
-                    step={1000}
-                    value={employeeMonthly}
-                    onChange={(e) => setEmployeeMonthly(Math.max(0, Number(e.target.value) || 0))}
-                    className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm font-semibold tabular-nums focus:outline-none focus:border-[#2563EB]"
-                  />
-                </div>
-              </div>
 
-              {/* Toggles for Y1 Office/Staff & Y2+ Eligible Partner Renewals */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-[#E2E8F0] bg-white p-3">
+                    <label htmlFor="office-input" className="block text-xs font-semibold text-[#0F172A]">
+                      Office Rent
+                    </label>
+                    <p className="mt-0.5 text-[11px] text-[#64748B]">Monthly rent or lease cost</p>
+                    <div className="relative mt-2">
+                      <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-[#64748B]">
+                        ₹
+                      </span>
+                      <input
+                        id="office-input"
+                        type="number"
+                        min={0}
+                        step={1000}
+                        value={officeMonthly}
+                        onChange={(e) => setOfficeMonthly(Math.max(0, Number(e.target.value) || 0))}
+                        className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-2 pl-8 pr-3 text-sm font-semibold tabular-nums outline-none transition focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+                      />
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#E2E8F0] bg-white p-3">
+                    <label htmlFor="emp-input" className="block text-xs font-semibold text-[#0F172A]">
+                      Office Expenses
+                    </label>
+                    <p className="mt-0.5 text-[11px] text-[#64748B]">Utilities, internet, and supplies</p>
+                    <div className="relative mt-2">
+                      <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-[#64748B]">
+                        ₹
+                      </span>
+                      <input
+                        id="emp-input"
+                        type="number"
+                        min={0}
+                        step={1000}
+                        value={officeExpensesMonthly}
+                        onChange={(e) => setOfficeExpensesMonthly(Math.max(0, Number(e.target.value) || 0))}
+                        className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-2 pl-8 pr-3 text-sm font-semibold tabular-nums outline-none transition focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* Toggles for Y1 Office Costs & Y2+ Eligible Partner Renewals */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <label className="flex items-start gap-3 p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] cursor-pointer">
                   <input
@@ -725,10 +760,10 @@ export default function App() {
                   />
                   <div className="text-xs">
                     <span className="font-semibold text-[#0F172A] block">
-                      Include Office &amp; Staff in Full Year 1
+                      Include Office Costs in Full Year 1
                     </span>
                     <span className="text-[#64748B]">
-                      Uncheck to model delaying/stepping up fixed office &amp; hire early on.
+                      Uncheck to exclude these fixed costs from Year 1.
                     </span>
                   </div>
                 </label>
@@ -818,7 +853,7 @@ export default function App() {
                     </span>
                   </div>
                   <div className="flex justify-between py-1.5 border-b border-[#F1F5F9]">
-                    <span className="text-[#475569]">Office + 1 Permanent Employee</span>
+                    <span className="text-[#475569]">Office Rent + Expenses</span>
                     <span className="font-semibold text-[#0F172A]">
                       -{formatLakhs(y1.fixedOfficeAndStaffCost)}
                     </span>
@@ -850,8 +885,8 @@ export default function App() {
                 <p className="tabular-nums">
                   At ₹{avgBookingValue} avg order &amp; 15% commission, Year 1 breaks even around{" "}
                   <strong className="text-[#0F172A]">~{breakEvenDailyBookings} bookings/day</strong>{" "}
-                  ({breakEvenAnnualBookings.toLocaleString("en-IN")}/yr) after covering salaries, office,
-                  staff, paid ads, and stack/compliance costs.
+                  ({breakEvenAnnualBookings.toLocaleString("en-IN")}/yr) after covering salaries, office
+                  rent and expenses, paid ads, and stack/compliance costs.
                 </p>
               </div>
             </div>
@@ -1007,7 +1042,7 @@ export default function App() {
                     </tr>
                     <tr>
                       <td className="py-3 px-4 text-[#475569]">
-                        Small Office + 1 Permanent Employee
+                        Office Rent + Expenses
                       </td>
                       <td className="py-3 px-4 text-right">{formatLakhs(y1.fixedOfficeAndStaffCost)}</td>
                       <td className="py-3 px-4 text-right">{formatLakhs(y2.fixedOfficeAndStaffCost)}</td>
@@ -1309,8 +1344,8 @@ export default function App() {
                     <strong className="text-[#0F172A] block">
                       Developer + Marketer Co-Founder Alignment
                     </strong>
-                    Separate monthly survival salaries from profit-split rules, and keep fixed office/staff
-                    overhead paced with real daily booking volume.
+                    Separate monthly survival salaries from profit-split rules, and keep fixed office
+                    costs paced with real daily booking volume.
                   </div>
                 </li>
               </ul>
