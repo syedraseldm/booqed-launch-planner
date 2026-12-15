@@ -698,7 +698,7 @@ export default function App() {
                 </div>
                 <div>
                   <label htmlFor="emp-input" className="block text-xs font-semibold text-[#0F172A] mb-1">
-                    1 Permanent Employee (₹/month)
+                    Office Expenses (₹/month)
                   </label>
                   <input
                     id="emp-input"
