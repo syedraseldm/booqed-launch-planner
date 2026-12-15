@@ -192,6 +192,7 @@ const SERVICE_PILLARS = [
 export default function App() {
   // Simulator controls (all illustrative assumptions, clearly labeled)
   const [y1DailyBookings, setY1DailyBookings] = useState(49);
+  const [dailyBookingsDraft, setDailyBookingsDraft] = useState("49");
   const [avgBookingValue, setAvgBookingValue] = useState(750);
   const [commissionPct] = useState(15); // Fixed 15% from Day 1 per user specification
   const [y1MonthlyAds, setY1MonthlyAds] = useState(30000); // Paid ads only (creatives in-house)
@@ -208,9 +209,15 @@ export default function App() {
   const [roadmapFilter, setRoadmapFilter] = useState("All"); // "All" | "Developer" | "Marketer" | "Ops & Compliance"
   const [milestones, setMilestones] = useState(INITIAL_ROADMAP);
 
+  const updateDailyBookings = (value) => {
+    const normalized = Math.min(2000, Math.max(15, Math.round(value)));
+    setY1DailyBookings(normalized);
+    setDailyBookingsDraft(String(normalized));
+  };
+
   // Reset all simulator sliders to default assumptions
   const handleResetDefaults = () => {
-    setY1DailyBookings(49);
+    updateDailyBookings(49);
     setAvgBookingValue(750);
     setY1MonthlyAds(30000);
     setOfficeMonthly(15000);
@@ -413,8 +420,9 @@ export default function App() {
             {/* Quick Volume Presets */}
             <button
               type="button"
-              onClick={() => setY1DailyBookings(33)}
-              className={`px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+              onClick={() => updateDailyBookings(33)}
+              aria-pressed={y1DailyBookings === 33}
+              className={`px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 ${
                 y1DailyBookings === 33
                   ? "bg-[#2563EB] text-white border-[#2563EB]"
                   : "bg-[#F8FAFC] text-[#334155] border-[#E2E8F0] hover:bg-slate-100"
@@ -424,8 +432,9 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setY1DailyBookings(49)}
-              className={`px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+              onClick={() => updateDailyBookings(49)}
+              aria-pressed={y1DailyBookings === 49}
+              className={`px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 ${
                 y1DailyBookings === 49
                   ? "bg-[#2563EB] text-white border-[#2563EB]"
                   : "bg-[#F8FAFC] text-[#334155] border-[#E2E8F0] hover:bg-slate-100"
@@ -435,8 +444,9 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setY1DailyBookings(100)}
-              className={`px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+              onClick={() => updateDailyBookings(100)}
+              aria-pressed={y1DailyBookings === 100}
+              className={`px-3 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 ${
                 y1DailyBookings === 100
                   ? "bg-[#2563EB] text-white border-[#2563EB]"
                   : "bg-[#F8FAFC] text-[#334155] border-[#E2E8F0] hover:bg-slate-100"
@@ -447,7 +457,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleResetDefaults}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white text-[#475569] border border-[#E2E8F0] hover:bg-slate-50 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white text-[#475569] border border-[#E2E8F0] hover:bg-slate-50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2"
               title="Reset simulator inputs"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -457,7 +467,7 @@ export default function App() {
         </div>
 
         {/* Navigation Sub-Bar */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-[#F1F5F9] flex items-center gap-1 overflow-x-auto">
+        <nav aria-label="Dashboard sections" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-[#F1F5F9] flex items-center gap-1 overflow-x-auto">
           {[
             { id: "simulator", label: "1. Profit & Cost Simulator", icon: Sliders },
             { id: "projections", label: "2. 3-Year Projections & Split", icon: Layers },
@@ -471,7 +481,8 @@ export default function App() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-2 px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap transition cursor-pointer ${
+                aria-current={isActive ? "page" : undefined}
+                className={`inline-flex items-center gap-2 px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${
                   isActive
                     ? "border-[#2563EB] text-[#2563EB]"
                     : "border-transparent text-[#64748B] hover:text-[#0F172A]"
@@ -482,7 +493,7 @@ export default function App() {
               </button>
             );
           })}
-        </div>
+        </nav>
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
@@ -580,13 +591,34 @@ export default function App() {
 
               {/* Year 1 Daily Bookings Slider */}
               <div className="space-y-2">
-                <div className="flex justify-between text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <label htmlFor="daily-bookings" className="font-semibold text-[#0F172A]">
                     Year 1 Average Daily Bookings
                   </label>
-                  <span className="font-bold text-[#2563EB] tabular-nums">
-                    {y1DailyBookings} / day ({(y1DailyBookings * 365).toLocaleString("en-IN")}/yr)
-                  </span>
+                  <div className="flex items-center gap-2 text-sm font-bold text-[#2563EB] tabular-nums">
+                    <input
+                      type="number"
+                      min={15}
+                      max={2000}
+                      step={1}
+                      value={dailyBookingsDraft}
+                      onChange={(e) => {
+                        const rawValue = e.target.value;
+                        setDailyBookingsDraft(rawValue);
+                        const value = Number(rawValue);
+                        if (rawValue !== "" && Number.isFinite(value) && value >= 15 && value <= 2000) {
+                          setY1DailyBookings(Math.round(value));
+                        }
+                      }}
+                      onBlur={() => updateDailyBookings(Number(dailyBookingsDraft) || y1DailyBookings)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") e.currentTarget.blur();
+                      }}
+                      aria-label="Year 1 average daily bookings"
+                      className="w-24 rounded-lg border border-[#BFDBFE] bg-blue-50 px-2 py-1 text-right text-sm font-bold text-[#2563EB] outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+                    />
+                    <span>/ day · {(y1DailyBookings * 365).toLocaleString("en-IN")}/yr</span>
+                  </div>
                 </div>
                 <input
                   id="daily-bookings"
@@ -595,8 +627,8 @@ export default function App() {
                   max={2000}
                   step={1}
                   value={y1DailyBookings}
-                  onChange={(e) => setY1DailyBookings(Number(e.target.value))}
-                  className="w-full accent-[#2563EB] cursor-pointer"
+                  onChange={(e) => updateDailyBookings(Number(e.target.value))}
+                  className="w-full cursor-pointer accent-[#2563EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2"
                 />
                 <div className="flex justify-between text-[11px] text-[#64748B] tabular-nums">
                   <span>15/day</span>
@@ -796,6 +828,7 @@ export default function App() {
                   </div>
                   <input
                     type="range"
+                    aria-label="Illustrative Year-2 eligible partner renewal upside, in lakhs"
                     min={0.5}
                     max={10}
                     step={0.5}
@@ -1120,7 +1153,7 @@ export default function App() {
                       key={zone.id}
                       type="button"
                       onClick={() => setSelectedZoneId(zone.id)}
-                      className={`w-full text-left p-4 rounded-xl border transition cursor-pointer ${
+                      className={`w-full text-left p-4 rounded-xl border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${
                         isSelected
                           ? "bg-blue-50/60 border-[#2563EB]"
                           : "bg-[#F8FAFC] border-[#E2E8F0] hover:bg-slate-100/70"
@@ -1234,7 +1267,7 @@ export default function App() {
                       key={track}
                       type="button"
                       onClick={() => setRoadmapFilter(track)}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${
                         roadmapFilter === track
                           ? "bg-[#2563EB] text-white border-[#2563EB]"
                           : "bg-[#F8FAFC] text-[#475569] border-[#E2E8F0] hover:bg-slate-100"
@@ -1260,7 +1293,7 @@ export default function App() {
                       key={item.id}
                       type="button"
                       onClick={() => toggleMilestone(item.id)}
-                      className={`w-full text-left p-4 rounded-xl border transition flex items-start gap-3 cursor-pointer ${
+                      className={`w-full text-left p-4 rounded-xl border transition flex items-start gap-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${
                         item.done
                           ? "bg-emerald-50/40 border-emerald-200"
                           : "bg-[#F8FAFC] border-[#E2E8F0] hover:bg-slate-100/70"
