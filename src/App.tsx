@@ -686,7 +686,7 @@ export default function App() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#F1F5F9]">
                 <div>
                   <label htmlFor="office-input" className="block text-xs font-semibold text-[#0F172A] mb-1">
-                    Small Office Rent (₹/month)
+                    Office Rent (₹/month)
                   </label>
                   <input
                     id="office-input"
