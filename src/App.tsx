@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
+import { createClient } from "@supabase/supabase-js";
 import {
   TrendingUp,
   Sliders,
@@ -17,7 +18,56 @@ import {
   Code2,
   Megaphone,
   FileCheck2,
+  RefreshCw,
+  AlertTriangle,
+  ClipboardList,
+  Server,
 } from "lucide-react";
+
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const supabase =
+  supabaseUrl && supabaseAnonKey
+    ? createClient(supabaseUrl, supabaseAnonKey)
+    : null;
+
+const EMPTY_BUG_FORM = {
+  id: "",
+  dateReported: new Date().toISOString().slice(0, 10),
+  reporter: "",
+  serviceType: "All",
+  module: "",
+  platform: "Web (All)",
+  summary: "",
+  stepsToReproduce: "",
+  expectedResult: "",
+  actualResult: "",
+  severity: "Medium",
+  priority: "P2 - Medium",
+  status: "Open",
+  assignedDev: "",
+  notes: "",
+};
+
+const EMPTY_INFRA_FORM = {
+  serviceName: "",
+  entryDate: new Date().toISOString().slice(0, 10),
+  category: "Other",
+  consoleUrl: "",
+  environment: "Both",
+  credentialReference: "",
+  accountEmail: "",
+  billingCycle: "Monthly",
+  inputCurrency: "USD",
+  enteredCost: "",
+  monthlyCostUsd: "",
+  monthlyCostInr: "",
+  annualCostInr: "",
+  nextRenewalDate: "",
+  renewalStatus: "Active",
+  notes: "",
+  paidBy: "",
+};
 
 /**
  * Helper to format Indian Rupees (₹) cleanly in Lakhs/Crores or exact rupees
@@ -214,10 +264,159 @@ export default function App() {
   const [costOverrides, setCostOverrides] = useState({});
 
   // Interactive UI state
-  const [activeTab, setActiveTab] = useState("simulator"); // "simulator" | "projections" | "geography" | "roadmap"
+  const [activeTab, setActiveTab] = useState("simulator"); // "simulator" | "projections" | "geography" | "roadmap" | "bugs" | "infrastructure"
   const [selectedZoneId, setSelectedZoneId] = useState("salt-lake");
   const [roadmapFilter, setRoadmapFilter] = useState("All"); // "All" | "Developer" | "Marketer" | "Ops & Compliance"
   const [milestones, setMilestones] = useState(INITIAL_ROADMAP);
+  const [bugRows, setBugRows] = useState([]);
+  const [bugQuery, setBugQuery] = useState("");
+  const [bugStatus, setBugStatus] = useState(supabase ? "loading" : "error");
+  const [bugError, setBugError] = useState(
+    supabase ? "" : "Supabase environment variables are not configured"
+  );
+  const [bugUpdatedAt, setBugUpdatedAt] = useState(null);
+  const [session, setSession] = useState(null);
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authMode, setAuthMode] = useState("signin");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [authNotice, setAuthNotice] = useState("");
+  const [showBugForm, setShowBugForm] = useState(false);
+  const [bugForm, setBugForm] = useState(EMPTY_BUG_FORM);
+  const [bugFormBusy, setBugFormBusy] = useState(false);
+  const [bugFormError, setBugFormError] = useState("");
+  const [infraRows, setInfraRows] = useState([]);
+  const [infraQuery, setInfraQuery] = useState("");
+  const [infraStatus, setInfraStatus] = useState("loading");
+  const [infraError, setInfraError] = useState("");
+  const [showInfraForm, setShowInfraForm] = useState(false);
+  const [infraForm, setInfraForm] = useState(EMPTY_INFRA_FORM);
+  const [infraFormBusy, setInfraFormBusy] = useState(false);
+  const [infraFormError, setInfraFormError] = useState("");
+  const [today] = useState(() => new Date().toISOString().slice(0, 10));
+
+  const loadBugTracker = useCallback(async () => {
+    if (!supabase) {
+      setBugStatus("error");
+      setBugError("Supabase environment variables are not configured");
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from("admin_bugs")
+        .select("*")
+        .order("date_reported", { ascending: false });
+
+      if (error) throw error;
+
+      const rows = (data || []).map((bug) => ({
+        id: bug.id,
+        date: bug.date_reported,
+        reporter: bug.reporter,
+        serviceType: bug.service_type,
+        module: bug.module,
+        platform: bug.platform,
+        summary: bug.summary,
+        stepsToReproduce: bug.steps_to_reproduce,
+        expectedResult: bug.expected_result,
+        actualResult: bug.actual_result,
+        severity: bug.severity,
+        priority: bug.priority,
+        status: bug.status,
+        assignedDev: bug.assigned_dev,
+        notes: bug.notes,
+      }));
+
+      setBugRows(rows);
+      setBugUpdatedAt(new Date());
+      setBugStatus("ready");
+    } catch (error) {
+      setBugStatus("error");
+      setBugError(error instanceof Error ? error.message : "Unable to load the bug tracker");
+    }
+  }, []);
+
+  const loadInfrastructure = useCallback(async () => {
+    if (!supabase) {
+      setInfraStatus("error");
+      setInfraError("Supabase environment variables are not configured");
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from("api_infrastructure")
+        .select("*")
+        .order("next_renewal_date", { ascending: true });
+
+      if (error) throw error;
+
+      setInfraRows(
+        (data || []).map((item) => ({
+          id: item.id,
+          entryDate: item.entry_date,
+          serviceName: item.service_name,
+          category: item.category,
+          consoleUrl: item.console_url,
+          environment: item.environment,
+          credentialReference: item.credential_reference,
+          accountEmail: item.account_email,
+          billingCycle: item.billing_cycle,
+          inputCurrency: item.input_currency,
+          enteredCost: item.entered_cost,
+          monthlyCostUsd: item.monthly_cost_usd,
+          monthlyCostInr: item.monthly_cost_inr,
+          annualCostInr: item.annual_cost_inr,
+          nextRenewalDate: item.next_renewal_date,
+          renewalStatus: item.renewal_status,
+          notes: item.notes,
+          paidBy: item.paid_by,
+        }))
+      );
+      setInfraStatus("ready");
+    } catch (error) {
+      setInfraStatus("error");
+      setInfraError(error instanceof Error ? error.message : "Unable to load infrastructure");
+    }
+  }, []);
+
+  const refreshBugTracker = () => {
+    setBugStatus("loading");
+    setBugError("");
+    loadBugTracker();
+  };
+
+  useEffect(() => {
+    if (!supabase) return undefined;
+
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      if (data.session) {
+        loadBugTracker();
+        loadInfrastructure();
+      } else setBugStatus("auth");
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      if (nextSession) {
+        loadBugTracker();
+        loadInfrastructure();
+      }
+      else {
+        setBugRows([]);
+        setInfraRows([]);
+        setBugStatus("auth");
+        setInfraStatus("auth");
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, [loadBugTracker, loadInfrastructure]);
 
   const updateDailyBookings = (value) => {
     const normalized = Math.min(2000, Math.max(15, Math.round(value)));
@@ -244,6 +443,177 @@ export default function App() {
     setMilestones((prev) =>
       prev.map((item) => (item.id === id ? { ...item, done: !item.done } : item))
     );
+  };
+
+  const handleAuth = async (event) => {
+    event.preventDefault();
+    if (!supabase) return;
+
+    setAuthBusy(true);
+    setAuthError("");
+    setAuthNotice("");
+
+    const action =
+      authMode === "signup"
+        ? supabase.auth.signUp({
+            email: authEmail,
+            password: authPassword,
+            options: {
+              emailRedirectTo: `${window.location.origin}/`,
+            },
+          })
+        : supabase.auth.signInWithPassword({ email: authEmail, password: authPassword });
+    const { error } = await action;
+
+    if (error) setAuthError(error.message);
+    else if (authMode === "signup") {
+      setAuthNotice("Account created. You can sign in now.");
+    }
+    setAuthBusy(false);
+  };
+
+  const handleSignOut = async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+  };
+
+  const handleCreateBug = async (event) => {
+    event.preventDefault();
+    if (!supabase) return;
+
+    setBugFormBusy(true);
+    setBugFormError("");
+
+    const { error } = await supabase.from("admin_bugs").insert({
+      id: bugForm.id.trim(),
+      date_reported: bugForm.dateReported,
+      reporter: bugForm.reporter.trim(),
+      service_type: bugForm.serviceType,
+      module: bugForm.module.trim(),
+      platform: bugForm.platform,
+      summary: bugForm.summary.trim(),
+      steps_to_reproduce: bugForm.stepsToReproduce.trim(),
+      expected_result: bugForm.expectedResult.trim(),
+      actual_result: bugForm.actualResult.trim(),
+      severity: bugForm.severity,
+      priority: bugForm.priority,
+      status: bugForm.status,
+      assigned_dev: bugForm.assignedDev.trim(),
+      notes: bugForm.notes.trim(),
+    });
+
+    if (error) {
+      setBugFormError(error.message);
+    } else {
+      setBugForm({ ...EMPTY_BUG_FORM, dateReported: new Date().toISOString().slice(0, 10) });
+      setShowBugForm(false);
+      await loadBugTracker();
+    }
+
+    setBugFormBusy(false);
+  };
+
+  const handleBugStatusChange = async (bugId, status) => {
+    if (!supabase) return;
+
+    setBugRows((previous) =>
+      previous.map((bug) => (bug.id === bugId ? { ...bug, status } : bug))
+    );
+
+    const { error } = await supabase
+      .from("admin_bugs")
+      .update({ status })
+      .eq("id", bugId);
+
+    if (error) {
+      setBugError(error.message);
+      setBugStatus("error");
+      await loadBugTracker();
+    }
+  };
+
+  const handleCreateInfrastructure = async (event) => {
+    event.preventDefault();
+    if (!supabase) return;
+
+    setInfraFormBusy(true);
+    setInfraFormError("");
+
+    const enteredCost = Number(infraForm.enteredCost) || 0;
+    const monthlyCostUsd =
+      infraForm.billingCycle === "Annual"
+        ? enteredCost / 12
+        : enteredCost;
+    const usdToInr = 92;
+    const monthlyCostInr =
+      infraForm.inputCurrency === "USD"
+        ? monthlyCostUsd * usdToInr
+        : monthlyCostUsd;
+
+    const { error } = await supabase.from("api_infrastructure").insert({
+      entry_date: infraForm.entryDate,
+      service_name: infraForm.serviceName.trim(),
+      category: infraForm.category,
+      console_url: infraForm.consoleUrl.trim(),
+      environment: infraForm.environment,
+      credential_reference: infraForm.credentialReference.trim(),
+      account_email: infraForm.accountEmail.trim(),
+      billing_cycle: infraForm.billingCycle,
+      input_currency: infraForm.inputCurrency,
+      entered_cost: enteredCost,
+      monthly_cost_usd: monthlyCostUsd,
+      monthly_cost_inr: monthlyCostInr,
+      annual_cost_inr: monthlyCostInr * 12,
+      next_renewal_date: infraForm.nextRenewalDate || null,
+      renewal_status: infraForm.renewalStatus,
+      notes: infraForm.notes.trim(),
+      paid_by: infraForm.paidBy.trim(),
+    });
+
+    if (error) {
+      setInfraFormError(error.message);
+    } else {
+      setInfraForm({
+        ...EMPTY_INFRA_FORM,
+        entryDate: new Date().toISOString().slice(0, 10),
+      });
+      setShowInfraForm(false);
+      await loadInfrastructure();
+    }
+
+    setInfraFormBusy(false);
+  };
+
+  const handleInfrastructureStatusChange = async (id, renewalStatus) => {
+    if (!supabase) return;
+
+    setInfraRows((previous) =>
+      previous.map((item) => (item.id === id ? { ...item, renewalStatus } : item))
+    );
+
+    const { error } = await supabase
+      .from("api_infrastructure")
+      .update({ renewal_status: renewalStatus })
+      .eq("id", id);
+
+    if (error) {
+      setInfraError(error.message);
+      setInfraStatus("error");
+      await loadInfrastructure();
+    }
+  };
+
+  const handleDeleteInfrastructure = async (id) => {
+    if (!supabase || !window.confirm("Delete this infrastructure entry?")) return;
+
+    const { error } = await supabase.from("api_infrastructure").delete().eq("id", id);
+    if (error) {
+      setInfraError(error.message);
+      setInfraStatus("error");
+      return;
+    }
+
+    await loadInfrastructure();
   };
 
   // Compute 3-year illustrative projections from inputs
@@ -350,6 +720,11 @@ export default function App() {
         founderSalariesTotal;
 
       const preTaxNetProfit = totalRevenue - totalExpenses;
+      const corporateTaxRate = 0.25;
+      const postTaxNetProfit =
+        preTaxNetProfit > 0
+          ? preTaxNetProfit * (1 - corporateTaxRate)
+          : preTaxNetProfit;
       const profitSharePerPartner = preTaxNetProfit / 2;
       const annualSalaryPerPartner = founderSalariesTotal / 2;
       const totalValuePerPartner = annualSalaryPerPartner + profitSharePerPartner;
@@ -373,6 +748,7 @@ export default function App() {
         founderSalariesTotal,
         totalExpenses,
         preTaxNetProfit,
+        postTaxNetProfit,
         profitSharePerPartner,
         annualSalaryPerPartner,
         totalValuePerPartner,
@@ -421,6 +797,85 @@ export default function App() {
   }, [milestones, roadmapFilter]);
 
   const completedCount = milestones.filter((m) => m.done).length;
+
+  const bugMetrics = useMemo(() => {
+    const openBugs = bugRows.filter((bug) => !["Fixed", "Verified", "Closed"].includes(bug.status));
+    const criticalOrHigh = openBugs.filter((bug) =>
+      ["Critical", "High"].includes(bug.severity)
+    );
+    const resolvedBugs = bugRows.filter((bug) =>
+      ["Resolved", "Fixed", "Ready for QA", "Verified", "Closed"].includes(bug.status)
+    );
+
+    return {
+      total: bugRows.length,
+      open: openBugs.length,
+      criticalOrHigh: criticalOrHigh.length,
+      resolved: resolvedBugs.length,
+      resolutionRate: bugRows.length
+        ? Math.round((resolvedBugs.length / bugRows.length) * 1000) / 10
+        : 0,
+    };
+  }, [bugRows]);
+
+  const filteredBugs = useMemo(() => {
+    const query = bugQuery.trim().toLowerCase();
+    if (!query) return bugRows;
+
+    return bugRows.filter((bug) =>
+      [
+        bug.id,
+        bug.module,
+        bug.summary,
+        bug.severity,
+        bug.priority,
+        bug.status,
+        bug.assignedDev,
+      ].some((value) => value?.toLowerCase().includes(query))
+    );
+  }, [bugQuery, bugRows]);
+
+  const infrastructureMetrics = useMemo(() => {
+    const activeRows = infraRows.filter((item) => item.renewalStatus === "Active");
+    const monthlyUsd = activeRows.reduce(
+      (total, item) => total + Number(item.monthlyCostUsd || 0),
+      0
+    );
+    const monthlyInr = activeRows.reduce(
+      (total, totalItem) => total + Number(totalItem.monthlyCostInr || 0),
+      0
+    );
+    const renewalSoon = activeRows.filter((item) => {
+      if (!item.nextRenewalDate) return false;
+      const renewalDate = new Date(`${item.nextRenewalDate}T00:00:00`);
+      const todayDate = new Date(`${today}T00:00:00`);
+      const days = Math.ceil((renewalDate.getTime() - todayDate.getTime()) / 86400000);
+      return days >= 0 && days <= 30;
+    }).length;
+
+    return {
+      active: activeRows.length,
+      monthlyUsd,
+      monthlyInr,
+      renewalSoon,
+    };
+  }, [infraRows, today]);
+
+  const filteredInfrastructure = useMemo(() => {
+    const query = infraQuery.trim().toLowerCase();
+    if (!query) return infraRows;
+
+    return infraRows.filter((item) =>
+      [
+        item.serviceName,
+        item.category,
+        item.environment,
+        item.accountEmail,
+        item.renewalStatus,
+        item.paidBy,
+      ].some((value) => value?.toLowerCase().includes(query))
+    );
+  }, [infraQuery, infraRows]);
 
   const selectedZone =
     ZONE_PROFILES.find((z) => z.id === selectedZoneId) || ZONE_PROFILES[0];
@@ -547,6 +1002,8 @@ export default function App() {
             { id: "projections", label: "2. 3-Year Projections & Split", icon: Layers },
             { id: "geography", label: "3. New Town, Salt Lake & Zones", icon: MapPin },
             { id: "roadmap", label: "4. Months 1–12 Launch Roadmap", icon: Calendar },
+            { id: "bugs", label: "5. Admin Bug Tracker", icon: ClipboardList },
+            { id: "infrastructure", label: "6. API & Infrastructure", icon: Server },
           ].map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -1132,6 +1589,32 @@ export default function App() {
                         {formatLakhs(y3.preTaxNetProfit)}
                       </td>
                     </tr>
+                    <tr className="bg-emerald-50/40 font-bold">
+                      <td className="py-3.5 px-4 text-[#0F172A]">
+                        Post-Tax Net Profit (25% Illustrative Tax)
+                      </td>
+                      <td
+                        className={`py-3.5 px-4 text-right ${
+                          y1.postTaxNetProfit >= 0 ? "text-[#059669]" : "text-amber-700"
+                        }`}
+                      >
+                        {formatLakhs(y1.postTaxNetProfit)}
+                      </td>
+                      <td
+                        className={`py-3.5 px-4 text-right ${
+                          y2.postTaxNetProfit >= 0 ? "text-[#059669]" : "text-amber-700"
+                        }`}
+                      >
+                        {formatLakhs(y2.postTaxNetProfit)}
+                      </td>
+                      <td
+                        className={`py-3.5 px-4 text-right ${
+                          y3.postTaxNetProfit >= 0 ? "text-[#059669]" : "text-amber-700"
+                        }`}
+                      >
+                        {formatLakhs(y3.postTaxNetProfit)}
+                      </td>
+                    </tr>
                     <tr className="bg-blue-50/40 font-semibold text-[#1D4ED8]">
                       <td className="py-3 px-4">
                         Illustrative 50/50 Share of Net Profit (Per Partner)
@@ -1408,6 +1891,684 @@ export default function App() {
                 </li>
               </ul>
             </div>
+          </section>
+        )}
+
+        {/* TAB 5: LIVE SUPABASE BUG TRACKER */}
+        {activeTab === "bugs" && (
+          <section className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <ClipboardList className="w-5 h-5 text-[#2563EB]" />
+                  <h2 className="text-lg sm:text-xl font-bold text-[#0F172A]">
+                    Booqed Admin Portal Bug Tracker
+                  </h2>
+                </div>
+                <p className="mt-1 text-xs sm:text-sm text-[#64748B]">
+                  Secure issue tracking with live Supabase updates.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {bugUpdatedAt && (
+                  <span className="text-[11px] text-[#64748B] tabular-nums">
+                    Updated {bugUpdatedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={refreshBugTracker}
+                  disabled={bugStatus === "loading" || !session}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-semibold text-[#475569] transition hover:bg-slate-50 disabled:cursor-wait disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${bugStatus === "loading" ? "animate-spin" : ""}`}
+                  />
+                  Refresh
+                </button>
+                {session && (
+                  <button
+                    type="button"
+                    onClick={() => setShowBugForm((visible) => !visible)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-700"
+                  >
+                    {showBugForm ? "Cancel" : "+ Add Issue"}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {!session && (
+              <div className="mx-auto max-w-md rounded-2xl border border-[#E2E8F0] bg-white p-6">
+                <h3 className="text-base font-bold text-[#0F172A]">
+                  {authMode === "signup" ? "Create tracker account" : "Sign in to manage issues"}
+                </h3>
+                <p className="mt-1 text-xs text-[#64748B]">
+                  Authentication protects issue creation and updates.
+                </p>
+                <form onSubmit={handleAuth} className="mt-4 space-y-3">
+                  <input
+                    type="email"
+                    required
+                    value={authEmail}
+                    onChange={(event) => setAuthEmail(event.target.value)}
+                    placeholder="Email"
+                    className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+                  />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={authPassword}
+                    onChange={(event) => setAuthPassword(event.target.value)}
+                    placeholder="Password"
+                    className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+                  />
+                  {authError && <p className="text-xs text-red-600">{authError}</p>}
+                  {authNotice && <p className="text-xs text-[#059669]">{authNotice}</p>}
+                  <button
+                    type="submit"
+                    disabled={authBusy}
+                    className="w-full rounded-lg bg-[#2563EB] px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
+                  >
+                    {authBusy ? "Please wait..." : authMode === "signup" ? "Create account" : "Sign in"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode((mode) => (mode === "signup" ? "signin" : "signup"));
+                      setAuthError("");
+                    }}
+                    className="w-full text-xs font-semibold text-[#2563EB]"
+                  >
+                    {authMode === "signup" ? "Already have an account? Sign in" : "New here? Create an account"}
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {session && (
+              <>
+                <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-white px-4 py-3 text-xs">
+                  <span className="text-[#64748B]">
+                    Signed in as <strong className="text-[#0F172A]">{session.user.email}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="font-semibold text-[#2563EB]"
+                  >
+                    Sign out
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                  {[
+                    { label: "Total Bugs", value: bugMetrics.total, accent: "text-[#0F172A]" },
+                    { label: "Open Bugs", value: bugMetrics.open, accent: "text-[#2563EB]" },
+                    {
+                      label: "Critical / High",
+                      value: bugMetrics.criticalOrHigh,
+                      accent: "text-red-600",
+                    },
+                    {
+                      label: "Resolution Rate",
+                      value: `${bugMetrics.resolutionRate.toFixed(1)}%`,
+                      accent: "text-[#059669]",
+                    },
+                  ].map((metric) => (
+                    <div
+                      key={metric.label}
+                      className="rounded-2xl border border-[#E2E8F0] bg-white p-4 sm:p-5"
+                    >
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+                        {metric.label}
+                      </span>
+                      <div className={`mt-2 text-2xl font-bold tabular-nums ${metric.accent}`}>
+                        {bugStatus === "loading" && bugRows.length === 0 ? "—" : metric.value}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {showBugForm && (
+                  <form
+                    onSubmit={handleCreateBug}
+                    className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-4"
+                  >
+                    <div>
+                      <h3 className="text-sm font-bold text-[#0F172A]">Add New Issue</h3>
+                      <p className="text-xs text-[#64748B]">Create a bug in the shared Supabase tracker.</p>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {[
+                        ["id", "Bug ID", "ADMN-012", "text"],
+                        ["dateReported", "Date Reported", "", "date"],
+                        ["reporter", "Reporter", "Your name", "text"],
+                        ["module", "Module", "System Settings", "text"],
+                        ["assignedDev", "Assigned Developer", "Unassigned", "text"],
+                      ].map(([key, label, placeholder, type]) => (
+                        <label key={key} className="text-xs font-semibold text-[#475569]">
+                          {label}
+                          <input
+                            type={type}
+                            required={key !== "assignedDev"}
+                            value={bugForm[key]}
+                            onChange={(event) =>
+                              setBugForm((form) => ({ ...form, [key]: event.target.value }))
+                            }
+                            placeholder={placeholder}
+                            className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm font-normal outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+                          />
+                        </label>
+                      ))}
+                      <label className="text-xs font-semibold text-[#475569]">
+                        Severity
+                        <select
+                          value={bugForm.severity}
+                          onChange={(event) =>
+                            setBugForm((form) => ({ ...form, severity: event.target.value }))
+                          }
+                          className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm font-normal"
+                        >
+                          {["Low", "Medium", "High", "Critical"].map((value) => (
+                            <option key={value}>{value}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="text-xs font-semibold text-[#475569]">
+                        Status
+                        <select
+                          value={bugForm.status}
+                          onChange={(event) =>
+                            setBugForm((form) => ({ ...form, status: event.target.value }))
+                          }
+                          className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm font-normal"
+                        >
+                          {["Open", "In Progress", "Pending", "Resolved", "Ready for QA", "Closed"].map(
+                            (value) => (
+                              <option key={value}>{value}</option>
+                            )
+                          )}
+                        </select>
+                      </label>
+                      <label className="text-xs font-semibold text-[#475569]">
+                        Priority
+                        <select
+                          value={bugForm.priority}
+                          onChange={(event) =>
+                            setBugForm((form) => ({ ...form, priority: event.target.value }))
+                          }
+                          className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm font-normal"
+                        >
+                          {["P0 - Immediate", "P1 - High", "P2 - Medium", "P3 - Low"].map(
+                            (value) => (
+                              <option key={value}>{value}</option>
+                            )
+                          )}
+                        </select>
+                      </label>
+                    </div>
+                    <label className="block text-xs font-semibold text-[#475569]">
+                      Summary
+                      <textarea
+                        required
+                        rows={3}
+                        value={bugForm.summary}
+                        onChange={(event) =>
+                          setBugForm((form) => ({ ...form, summary: event.target.value }))
+                        }
+                        className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm font-normal outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+                      />
+                    </label>
+                    {bugFormError && <p className="text-xs text-red-600">{bugFormError}</p>}
+                    <button
+                      type="submit"
+                      disabled={bugFormBusy}
+                      className="rounded-lg bg-[#2563EB] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+                    >
+                      {bugFormBusy ? "Saving..." : "Save Issue"}
+                    </button>
+                  </form>
+                )}
+              </>
+            )}
+
+            {bugStatus === "error" && (
+              <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                <div className="text-xs text-red-800">
+                  <strong className="block">Supabase tracker error</strong>
+                  {bugError}
+                </div>
+              </div>
+            )}
+
+            {session && <div className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white">
+              <div className="flex flex-col gap-3 border-b border-[#E2E8F0] p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-[#0F172A]">Current Issues</h3>
+                  <p className="text-xs text-[#64748B]">
+                    {filteredBugs.length} of {bugRows.length} issues shown
+                  </p>
+                </div>
+                <input
+                  type="search"
+                  value={bugQuery}
+                  onChange={(event) => setBugQuery(event.target.value)}
+                  placeholder="Search bug ID, module, severity..."
+                  aria-label="Search bug tracker"
+                  className="w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-xs text-[#0F172A] outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100 sm:w-72"
+                />
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-xs tabular-nums">
+                  <thead>
+                    <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#475569]">
+                      <th className="px-4 py-3 font-semibold">Bug</th>
+                      <th className="px-4 py-3 font-semibold">Module</th>
+                      <th className="min-w-72 px-4 py-3 font-semibold">Summary</th>
+                      <th className="px-4 py-3 font-semibold">Severity</th>
+                      <th className="px-4 py-3 font-semibold">Priority</th>
+                      <th className="px-4 py-3 font-semibold">Status</th>
+                      <th className="px-4 py-3 font-semibold">Owner</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F1F5F9]">
+                    {bugStatus === "loading" && bugRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-10 text-center text-[#64748B]">
+                          Loading live bug data...
+                        </td>
+                      </tr>
+                    ) : filteredBugs.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-10 text-center text-[#64748B]">
+                          No issues match this search.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredBugs.map((bug) => (
+                        <tr key={bug.id} className="hover:bg-slate-50/70">
+                          <td className="whitespace-nowrap px-4 py-3">
+                            <div className="font-bold text-[#0F172A]">{bug.id}</div>
+                            <div className="mt-0.5 text-[11px] text-[#64748B]">{bug.date}</div>
+                          </td>
+                          <td className="px-4 py-3 text-[#475569]">{bug.module}</td>
+                          <td className="px-4 py-3 text-[#334155]">{bug.summary}</td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`inline-flex rounded-full px-2 py-1 font-semibold ${
+                                bug.severity === "Critical"
+                                  ? "bg-red-100 text-red-700"
+                                  : bug.severity === "High"
+                                  ? "bg-orange-100 text-orange-700"
+                                  : bug.severity === "Medium"
+                                  ? "bg-amber-100 text-amber-700"
+                                  : "bg-slate-100 text-slate-600"
+                              }`}
+                            >
+                              {bug.severity}
+                            </span>
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 text-[#475569]">
+                            {bug.priority}
+                          </td>
+                          <td className="px-4 py-3">
+                            <select
+                              value={bug.status}
+                              onChange={(event) => handleBugStatusChange(bug.id, event.target.value)}
+                              aria-label={`Update status for ${bug.id}`}
+                              className="rounded-lg border border-[#CBD5E1] bg-white px-2 py-1.5 font-semibold text-[#2563EB] outline-none focus:border-[#2563EB]"
+                            >
+                              {["Open", "In Progress", "Pending", "Resolved", "Ready for QA", "Closed"].map(
+                                (value) => (
+                                  <option key={value}>{value}</option>
+                                )
+                              )}
+                            </select>
+                          </td>
+                          <td className="px-4 py-3 text-[#475569]">
+                            {bug.assignedDev || "Unassigned"}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>}
+          </section>
+        )}
+
+        {/* TAB 6: LIVE SUPABASE API & INFRASTRUCTURE TRACKER */}
+        {activeTab === "infrastructure" && (
+          <section className="space-y-6">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Server className="h-5 w-5 text-[#2563EB]" />
+                  <h2 className="text-lg font-bold text-[#0F172A] sm:text-xl">
+                    API &amp; Infrastructure Tracker
+                  </h2>
+                </div>
+                <p className="mt-1 text-xs text-[#64748B] sm:text-sm">
+                  Live service costs and renewal inventory. Passwords and tokens are intentionally excluded.
+                </p>
+              </div>
+              {session && (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={loadInfrastructure}
+                    disabled={infraStatus === "loading"}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-semibold text-[#475569] disabled:opacity-60"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${infraStatus === "loading" ? "animate-spin" : ""}`}
+                    />
+                    Refresh
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowInfraForm((visible) => !visible)}
+                    className="rounded-lg bg-[#2563EB] px-3 py-2 text-xs font-semibold text-white"
+                  >
+                    {showInfraForm ? "Cancel" : "+ Add Service"}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {!session && (
+              <div className="mx-auto max-w-md rounded-2xl border border-[#E2E8F0] bg-white p-6">
+                <h3 className="text-base font-bold text-[#0F172A]">Sign in to manage infrastructure</h3>
+                <p className="mt-1 text-xs text-[#64748B]">
+                  Use the same account as the bug tracker.
+                </p>
+                <form onSubmit={handleAuth} className="mt-4 space-y-3">
+                  <input
+                    type="email"
+                    required
+                    value={authEmail}
+                    onChange={(event) => setAuthEmail(event.target.value)}
+                    placeholder="Email"
+                    className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+                  />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={authPassword}
+                    onChange={(event) => setAuthPassword(event.target.value)}
+                    placeholder="Password"
+                    className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+                  />
+                  {authError && <p className="text-xs text-red-600">{authError}</p>}
+                  {authNotice && <p className="text-xs text-[#059669]">{authNotice}</p>}
+                  <button
+                    type="submit"
+                    disabled={authBusy}
+                    className="w-full rounded-lg bg-[#2563EB] px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
+                  >
+                    {authBusy ? "Please wait..." : authMode === "signup" ? "Create account" : "Sign in"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode((mode) => (mode === "signup" ? "signin" : "signup"));
+                      setAuthError("");
+                      setAuthNotice("");
+                    }}
+                    className="w-full text-xs font-semibold text-[#2563EB]"
+                  >
+                    {authMode === "signup"
+                      ? "Already have an account? Sign in"
+                      : "New here? Create an account"}
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {session && (
+              <>
+                <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                  {[
+                    { label: "Active Services", value: infrastructureMetrics.active },
+                    {
+                      label: "Monthly Burn (USD)",
+                      value: `$${infrastructureMetrics.monthlyUsd.toFixed(2)}`,
+                    },
+                    {
+                      label: "Monthly Burn (INR)",
+                      value: `₹${infrastructureMetrics.monthlyInr.toLocaleString("en-IN", {
+                        maximumFractionDigits: 2,
+                      })}`,
+                    },
+                    { label: "Renewals in 30 Days", value: infrastructureMetrics.renewalSoon },
+                  ].map((metric) => (
+                    <div
+                      key={metric.label}
+                      className="rounded-2xl border border-[#E2E8F0] bg-white p-4 sm:p-5"
+                    >
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+                        {metric.label}
+                      </span>
+                      <div className="mt-2 text-2xl font-bold tabular-nums text-[#0F172A]">
+                        {infraStatus === "loading" && infraRows.length === 0 ? "—" : metric.value}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {showInfraForm && (
+                  <form
+                    onSubmit={handleCreateInfrastructure}
+                    className="space-y-4 rounded-2xl border border-[#E2E8F0] bg-white p-5"
+                  >
+                    <div>
+                      <h3 className="text-sm font-bold text-[#0F172A]">Add Infrastructure Service</h3>
+                      <p className="text-xs text-[#64748B]">
+                        Store a credential reference only—never paste passwords or API keys.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {[
+                        ["serviceName", "Service / Provider", "Figma Make AI", "text"],
+                        ["entryDate", "Entry Date", "", "date"],
+                        ["category", "Category", "Other", "text"],
+                        ["consoleUrl", "Console URL", "https://...", "url"],
+                        ["credentialReference", "Credential Reference", "Password Manager / Vault", "text"],
+                        ["accountEmail", "Account Email", "account@example.com", "text"],
+                        ["enteredCost", "Entered Cost", "20", "number"],
+                        ["nextRenewalDate", "Next Renewal", "", "date"],
+                        ["paidBy", "Paid By", "Your name", "text"],
+                      ].map(([key, label, placeholder, type]) => (
+                        <label key={key} className="text-xs font-semibold text-[#475569]">
+                          {label}
+                          <input
+                            type={type}
+                            required={["serviceName", "category", "enteredCost"].includes(key)}
+                            value={infraForm[key]}
+                            onChange={(event) =>
+                              setInfraForm((form) => ({ ...form, [key]: event.target.value }))
+                            }
+                            placeholder={placeholder}
+                            className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm font-normal outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+                          />
+                        </label>
+                      ))}
+                      {[
+                        ["environment", "Environment", ["Development", "Production", "Both"]],
+                        ["billingCycle", "Billing Cycle", ["Monthly", "Annual"]],
+                        ["inputCurrency", "Currency", ["USD", "INR"]],
+                        [
+                          "renewalStatus",
+                          "Renewal Status",
+                          ["Active", "Pending", "Expiring Soon", "Renewed", "Cancelled"],
+                        ],
+                      ].map(([key, label, options]) => (
+                        <label key={key} className="text-xs font-semibold text-[#475569]">
+                          {label}
+                          <select
+                            value={infraForm[key]}
+                            onChange={(event) =>
+                              setInfraForm((form) => ({ ...form, [key]: event.target.value }))
+                            }
+                            className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm font-normal"
+                          >
+                            {options.map((option) => (
+                              <option key={option}>{option}</option>
+                            ))}
+                          </select>
+                        </label>
+                      ))}
+                    </div>
+                    <label className="block text-xs font-semibold text-[#475569]">
+                      Notes
+                      <textarea
+                        rows={2}
+                        value={infraForm.notes}
+                        onChange={(event) =>
+                          setInfraForm((form) => ({ ...form, notes: event.target.value }))
+                        }
+                        className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm font-normal outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100"
+                      />
+                    </label>
+                    {infraFormError && <p className="text-xs text-red-600">{infraFormError}</p>}
+                    <button
+                      type="submit"
+                      disabled={infraFormBusy}
+                      className="rounded-lg bg-[#2563EB] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+                    >
+                      {infraFormBusy ? "Saving..." : "Save Service"}
+                    </button>
+                  </form>
+                )}
+
+                <div className="overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white">
+                  <div className="flex flex-col gap-3 border-b border-[#E2E8F0] p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#0F172A]">Current Services</h3>
+                      <p className="text-xs text-[#64748B]">
+                        {filteredInfrastructure.length} of {infraRows.length} services shown
+                      </p>
+                    </div>
+                    <input
+                      type="search"
+                      value={infraQuery}
+                      onChange={(event) => setInfraQuery(event.target.value)}
+                      placeholder="Search service, category, owner..."
+                      aria-label="Search infrastructure tracker"
+                      className="w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-xs outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100 sm:w-72"
+                    />
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-left text-xs tabular-nums">
+                      <thead>
+                        <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#475569]">
+                          <th className="px-4 py-3 font-semibold">Service</th>
+                          <th className="px-4 py-3 font-semibold">Category</th>
+                          <th className="px-4 py-3 font-semibold">Monthly Cost</th>
+                          <th className="px-4 py-3 font-semibold">Renewal</th>
+                          <th className="px-4 py-3 font-semibold">Status</th>
+                          <th className="px-4 py-3 font-semibold">Owner</th>
+                          <th className="px-4 py-3 font-semibold">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#F1F5F9]">
+                        {infraStatus === "loading" && infraRows.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="px-4 py-10 text-center text-[#64748B]">
+                              Loading infrastructure...
+                            </td>
+                          </tr>
+                        ) : filteredInfrastructure.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="px-4 py-10 text-center text-[#64748B]">
+                              No services match this search.
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredInfrastructure.map((item) => (
+                            <tr key={item.id} className="hover:bg-slate-50/70">
+                              <td className="min-w-52 px-4 py-3">
+                                {item.consoleUrl ? (
+                                  <a
+                                    href={item.consoleUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="font-bold text-[#2563EB] hover:underline"
+                                  >
+                                    {item.serviceName}
+                                  </a>
+                                ) : (
+                                  <span className="font-bold text-[#0F172A]">{item.serviceName}</span>
+                                )}
+                                <div className="mt-0.5 text-[11px] text-[#64748B]">
+                                  {item.environment} • {item.accountEmail || "No account email"}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3 text-[#475569]">{item.category}</td>
+                              <td className="whitespace-nowrap px-4 py-3">
+                                <div className="font-semibold text-[#0F172A]">
+                                  ${Number(item.monthlyCostUsd).toFixed(2)}
+                                </div>
+                                <div className="text-[11px] text-[#64748B]">
+                                  ₹{Number(item.monthlyCostInr).toLocaleString("en-IN", {
+                                    maximumFractionDigits: 2,
+                                  })}
+                                </div>
+                              </td>
+                              <td className="whitespace-nowrap px-4 py-3 text-[#475569]">
+                                {item.nextRenewalDate || "Not set"}
+                              </td>
+                              <td className="px-4 py-3">
+                                <select
+                                  value={item.renewalStatus}
+                                  onChange={(event) =>
+                                    handleInfrastructureStatusChange(item.id, event.target.value)
+                                  }
+                                  aria-label={`Update renewal status for ${item.serviceName}`}
+                                  className="rounded-lg border border-[#CBD5E1] bg-white px-2 py-1.5 font-semibold text-[#2563EB]"
+                                >
+                                  {["Active", "Pending", "Expiring Soon", "Renewed", "Cancelled"].map(
+                                    (value) => (
+                                      <option key={value}>{value}</option>
+                                    )
+                                  )}
+                                </select>
+                              </td>
+                              <td className="px-4 py-3 text-[#475569]">{item.paidBy || "—"}</td>
+                              <td className="px-4 py-3">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteInfrastructure(item.id)}
+                                  className="font-semibold text-red-600"
+                                >
+                                  Delete
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {infraStatus === "error" && (
+              <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                <div className="text-xs text-red-800">
+                  <strong className="block">Infrastructure tracker error</strong>
+                  {infraError}
+                </div>
+              </div>
+            )}
           </section>
         )}
       </main>
