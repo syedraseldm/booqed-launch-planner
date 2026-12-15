@@ -594,8 +594,8 @@ export default function App() {
                   id="daily-bookings"
                   type="range"
                   min={15}
-                  max={120}
-                  step={1}
+                  max={2000}
+                  step={10}
                   value={y1DailyBookings}
                   onChange={(e) => setY1DailyBookings(Number(e.target.value))}
                   className="w-full accent-[#2563EB] cursor-pointer"
@@ -603,8 +603,8 @@ export default function App() {
                 <div className="flex justify-between text-[11px] text-[#64748B] tabular-nums">
                   <span>15/day</span>
                   <span>49/day (Default)</span>
-                  <span>100/day (Target)</span>
-                  <span>120/day</span>
+                  <span>1,000/day</span>
+                  <span>2,000/day</span>
                 </div>
               </div>
 
